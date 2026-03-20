@@ -1,0 +1,72 @@
+{% extends "base.html" %}
+{% block title %}Excel Data{% endblock %}
+{% block page_title %}<i class="bi bi-file-earmark-spreadsheet-fill me-2"></i>Excel Data{% endblock %}
+{% block content %}
+<div class="row g-3">
+  <div class="col-lg-4">
+    <div class="card">
+      <div class="card-header" style="background:#27ae60"><i class="bi bi-upload me-2"></i>Upload Excel Dataset</div>
+      <div class="card-body">
+        <form method="POST" enctype="multipart/form-data" action="{{ url_for('admin_bp.excel') }}">
+          <div class="mb-3">
+            <label class="form-label fw-semibold small">Excel File (.xlsx)</label>
+            <input type="file" name="excel_file" class="form-control form-control-sm" accept=".xlsx,.xls" required>
+          </div>
+          <div class="mb-3">
+            <label class="form-label fw-semibold small">Sheet Name</label>
+            <input type="text" name="sheet_name" class="form-control form-control-sm" value="Sheet1">
+          </div>
+          <button class="btn btn-success btn-sm w-100"><i class="bi bi-cloud-upload me-1"></i>Upload</button>
+        </form>
+      </div>
+    </div>
+  </div>
+  <div class="col-lg-8">
+    {% if excel_record %}
+    <div class="card">
+      <div class="card-header" style="background:#27ae60"><i class="bi bi-check-circle me-2"></i>Active Dataset — {{ excel_record.file_name }}</div>
+      <div class="card-body">
+        <div class="d-flex gap-3 mb-3 small">
+          <span><strong>Rows:</strong> {{ total_rows }}</span>
+          <span><strong>Columns:</strong> {{ columns|length }}</span>
+          <span><strong>Sheet:</strong> {{ excel_record.sheet_name }}</span>
+        </div>
+        {% if preview %}
+        <div class="table-responsive">
+          <table class="table table-sm table-bordered" style="font-size:.8rem">
+            <thead class="table-dark"><tr>{% for c in columns %}<th>{{ c }}</th>{% endfor %}</tr></thead>
+            <tbody>
+              {% for row in preview %}
+              <tr>{% for c in columns %}<td>{{ row.get(c,'') }}</td>{% endfor %}</tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+        {% endif %}
+      </div>
+    </div>
+    {% else %}
+    <div class="alert alert-warning"><i class="bi bi-exclamation-triangle me-2"></i>No Excel data uploaded yet.</div>
+    {% endif %}
+
+    {% if history and history|length > 1 %}
+    <div class="card">
+      <div class="card-header"><i class="bi bi-clock-history me-2"></i>Upload History</div>
+      <div class="card-body p-0">
+        <table class="table table-sm table-hover mb-0" style="font-size:.83rem">
+          <thead class="table-light"><tr><th>#</th><th>File</th><th>Sheet</th><th>Uploaded</th></tr></thead>
+          <tbody>
+            {% for r in history %}
+            <tr {% if loop.first %}class="table-success"{% endif %}>
+              <td>{{ r.id }}</td><td>{{ r.file_name }}</td><td>{{ r.sheet_name }}</td>
+              <td><small class="text-muted">{{ r.uploaded_at[:16] }}</small></td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,157 @@
+{% extends "base.html" %}
+{% block title %}Admin Dashboard{% endblock %}
+{% block page_title %}<i class="bi bi-speedometer2 me-2"></i>Admin Dashboard{% endblock %}
+
+{% block topbar_extra %}
+{% if sync_status.using_cache %}
+<span class="sync-badge sync-warn"><i class="bi bi-exclamation-triangle me-1"></i>Using cached data</span>
+{% elif sync_status.last_success %}
+<span class="sync-badge sync-ok"><i class="bi bi-check-circle me-1"></i>Sheet synced {{ sync_status.last_success[11:16] }}</span>
+{% else %}
+<span class="sync-badge sync-err"><i class="bi bi-x-circle me-1"></i>Not synced</span>
+{% endif %}
+{% endblock %}
+
+{% block content %}
+<div class="row g-3 mb-4">
+  <div class="col-sm-6 col-xl-3">
+    <div class="stat-card" style="background:#3498db">
+      <div class="stat-icon"><i class="bi bi-people-fill"></i></div>
+      <div><div class="stat-num">{{ stats.users }}</div><div class="stat-lbl">Total Users</div></div>
+    </div>
+  </div>
+  <div class="col-sm-6 col-xl-3">
+    <div class="stat-card" style="background:#27ae60">
+      <div class="stat-icon"><i class="bi bi-layout-text-window-reverse"></i></div>
+      <div><div class="stat-num">{{ stats.templates }}</div><div class="stat-lbl">Templates</div></div>
+    </div>
+  </div>
+  <div class="col-sm-6 col-xl-3">
+    <div class="stat-card" style="background:#e67e22">
+      <div class="stat-icon"><i class="bi bi-file-earmark-spreadsheet-fill"></i></div>
+      <div><div class="stat-num">{{ stats.excel }}</div><div class="stat-lbl">Excel Dataset</div></div>
+    </div>
+  </div>
+  <div class="col-sm-6 col-xl-3">
+    <div class="stat-card" style="background:#8e44ad">
+      <div class="stat-icon"><i class="bi bi-file-earmark-pdf-fill"></i></div>
+      <div><div class="stat-num">{{ stats.outputs }}</div><div class="stat-lbl">Generated Docs</div></div>
+    </div>
+  </div>
+</div>
+
+<div class="row g-3 mb-3">
+  <!-- Google Sheet Sync Panel -->
+  <div class="col-lg-5">
+    <div class="card h-100">
+      <div class="card-header" style="background:#27ae60"><i class="bi bi-cloud-check-fill me-2"></i>Google Sheet Remote Control</div>
+      <div class="card-body">
+        <div class="mb-2">
+          <small class="text-muted">Sync Status</small>
+          <div class="mt-1">
+            {% if sync_status.error %}
+            <div class="alert alert-warning py-2 mb-2 small"><i class="bi bi-exclamation-triangle me-1"></i>{{ sync_status.error }}</div>
+            {% endif %}
+            {% if sync_status.last_success %}
+            <span class="badge bg-success me-1">Last sync: {{ sync_status.last_success[11:19] }}</span>
+            {% endif %}
+            {% if sync_status.rows_synced %}
+            <span class="badge bg-secondary">{{ sync_status.rows_synced }} rows</span>
+            {% endif %}
+          </div>
+        </div>
+        <div class="mb-3 small text-muted">
+          <strong>Sheet columns required:</strong><br>
+          <code>username | is_active | expiry_date | max_documents | documents_generated</code>
+        </div>
+        <form method="POST" action="{{ url_for('admin_bp.manual_sync') }}">
+          <button type="submit" class="btn btn-success w-100">
+            <i class="bi bi-arrow-clockwise me-2"></i>Sync Now
+          </button>
+        </form>
+        <div class="mt-2 small text-muted text-center">Auto-syncs every 5 minutes in background</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Quick Actions -->
+  <div class="col-lg-7">
+    <div class="card h-100">
+      <div class="card-header"><i class="bi bi-lightning-fill me-2"></i>Quick Actions</div>
+      <div class="card-body">
+        <div class="row g-2">
+          <div class="col-6"><a href="{{ url_for('admin_bp.users') }}" class="btn btn-outline-primary w-100"><i class="bi bi-person-plus-fill me-1"></i>Manage Users</a></div>
+          <div class="col-6"><a href="{{ url_for('admin_bp.excel') }}" class="btn btn-outline-success w-100"><i class="bi bi-upload me-1"></i>Upload Excel</a></div>
+          <div class="col-6"><a href="{{ url_for('admin_bp.templates') }}" class="btn btn-outline-warning w-100"><i class="bi bi-file-earmark-plus me-1"></i>Upload Template</a></div>
+          <div class="col-6"><a href="{{ url_for('admin_bp.assign') }}" class="btn btn-outline-info w-100"><i class="bi bi-person-check-fill me-1"></i>Assign Templates</a></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Users table with access status -->
+<div class="card mb-3">
+  <div class="card-header"><i class="bi bi-people me-2"></i>Registered Users</div>
+  <div class="card-body p-0">
+    <div class="table-responsive">
+      <table class="table table-hover mb-0" style="font-size:.88rem">
+        <thead class="table-light">
+          <tr><th>#</th><th>Username</th><th>Role</th><th>Templates</th><th>Sheet: Active</th><th>Sheet: Quota</th><th>Joined</th></tr>
+        </thead>
+        <tbody>
+          {% for u in users %}
+          <tr>
+            <td>{{ u.id }}</td>
+            <td><i class="bi bi-person-circle me-1 text-muted"></i>{{ u.username }}</td>
+            <td><span class="badge {% if u.role=='admin' %}bg-danger{% else %}bg-primary{% endif %}">{{ u.role }}</span></td>
+            <td><span class="badge bg-secondary">{{ assigned.get(u.id, 0) }}</span></td>
+            <td>
+              {% set gs = gsheet_rows.get(u.username) if gsheet_rows is defined else none %}
+              {% if gs %}
+                {% if gs.is_active %}<span class="badge bg-success">Active</span>{% else %}<span class="badge bg-danger">Revoked</span>{% endif %}
+              {% else %}<span class="text-muted small">—</span>{% endif %}
+            </td>
+            <td>
+              {% if gs %}
+              <small>{{ gs.documents_generated }} / {{ gs.max_documents }}</small>
+              {% else %}<small class="text-muted">—</small>{% endif %}
+            </td>
+            <td><small class="text-muted">{{ u.created_at[:10] }}</small></td>
+          </tr>
+          {% else %}
+          <tr><td colspan="7" class="text-center text-muted py-3">No users yet.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<!-- Recent outputs -->
+<div class="card">
+  <div class="card-header"><i class="bi bi-clock-history me-2"></i>Recent Generated Files</div>
+  <div class="card-body p-0">
+    <div class="table-responsive">
+      <table class="table table-hover mb-0" style="font-size:.88rem">
+        <thead class="table-light"><tr><th>Filename</th><th>Size</th><th>Date</th><th></th></tr></thead>
+        <tbody>
+          {% for f in outputs %}
+          <tr>
+            <td>
+              <i class="bi bi-file-earmark-{% if f.name.endswith('.pdf') %}pdf text-danger{% elif f.name.endswith('.zip') %}zip text-warning{% else %}word text-primary{% endif %} me-1"></i>
+              {{ f.name[:60] }}{% if f.name|length > 60 %}…{% endif %}
+            </td>
+            <td><small>{{ f.size_kb }} KB</small></td>
+            <td><small class="text-muted">{{ f.modified }}</small></td>
+            <td><a href="{{ url_for('admin_bp.download', filename=f.name) }}" class="btn btn-sm btn-outline-primary py-0"><i class="bi bi-download"></i></a></td>
+          </tr>
+          {% else %}
+          <tr><td colspan="4" class="text-center text-muted py-3">No documents generated yet.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+{% endblock %}

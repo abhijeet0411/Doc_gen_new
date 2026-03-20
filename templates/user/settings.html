@@ -1,0 +1,325 @@
+{% extends "base.html" %}
+{% block title %}Settings{% endblock %}
+{% block page_title %}<i class="bi bi-gear-fill me-2"></i>Settings & Setup{% endblock %}
+
+{% block extra_head %}
+<style>
+  .perm-badge{font-size:11px;padding:3px 9px;border-radius:10px;font-weight:500}
+  .perm-on{background:#eaf3de;color:#3b6d11}
+  .perm-off{background:#fde8e8;color:#a32d2d}
+  .tmpl-card{border:0.5px solid var(--color-border-tertiary);border-radius:10px;padding:14px;margin-bottom:12px;background:var(--color-background-primary);transition:border .15s}
+  .tmpl-card.is-default{border-color:#3498db;background:#f0f7ff}
+  .default-badge{display:none;background:#3498db;color:#fff;font-size:10px;padding:2px 7px;border-radius:8px;margin-left:6px}
+  .tmpl-card.is-default .default-badge{display:inline-block}
+  .map-row{display:grid;grid-template-columns:minmax(0,150px) 20px minmax(0,1fr);align-items:center;gap:6px;margin-bottom:5px}
+  .map-ph{font-family:monospace;background:#f1f3f5;padding:2px 7px;border-radius:5px;color:#c0392b;font-size:.78rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .datasource-pill{display:inline-flex;align-items:center;gap:6px;padding:5px 12px;border-radius:20px;font-size:.82rem;font-weight:500}
+  .ds-own{background:#e6f1fb;color:#185fa5}
+  .ds-shared{background:#eaf3de;color:#3b6d11}
+  .tab-nav{display:flex;gap:6px;margin-bottom:16px;border-bottom:1px solid var(--color-border-tertiary);padding-bottom:8px}
+  .tab-btn{padding:6px 16px;border-radius:var(--border-radius-md);font-size:13px;font-weight:500;text-decoration:none;border:0.5px solid var(--color-border-tertiary);color:var(--color-text-secondary);background:var(--color-background-primary)}
+  .tab-btn.active{background:#3498db;color:#fff;border-color:#3498db}
+  .tab-btn:hover:not(.active){background:var(--color-background-secondary);color:var(--color-text-primary)}
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="tab-nav">
+  <a href="{{ url_for('user_bp.generate') }}" class="tab-btn">
+    <i class="bi bi-file-earmark-plus-fill me-1"></i>Generate
+  </a>
+  <a href="{{ url_for('user_bp.settings') }}" class="tab-btn active">
+    <i class="bi bi-gear-fill me-1"></i>Settings
+  </a>
+</div>
+
+<!-- Permissions banner -->
+<div class="card mb-3">
+  <div class="card-body py-2 px-3 d-flex flex-wrap align-items-center gap-2">
+    <span style="font-size:.82rem;font-weight:500;color:var(--color-text-secondary)">Your permissions:</span>
+    <span class="perm-badge {% if perms.allow_template_select %}perm-on{% else %}perm-off{% endif %}">
+      <i class="bi bi-{% if perms.allow_template_select %}check-circle{% else %}x-circle{% endif %} me-1"></i>Default template
+    </span>
+    <span class="perm-badge {% if perms.allow_excel_upload %}perm-on{% else %}perm-off{% endif %}">
+      <i class="bi bi-{% if perms.allow_excel_upload %}check-circle{% else %}x-circle{% endif %} me-1"></i>Excel upload
+    </span>
+    <span class="perm-badge {% if perms.allow_mapping_edit %}perm-on{% else %}perm-off{% endif %}">
+      <i class="bi bi-{% if perms.allow_mapping_edit %}check-circle{% else %}x-circle{% endif %} me-1"></i>Field mapping
+    </span>
+    <small class="text-muted ms-auto">Ask admin to change permissions.</small>
+  </div>
+</div>
+
+<div class="row g-3">
+
+  <!-- LEFT: Data + Default Template -->
+  <div class="col-lg-5">
+
+    <!-- Data source -->
+    <div class="card">
+      <div class="card-header"><i class="bi bi-file-earmark-spreadsheet-fill me-2"></i>Data Source</div>
+      <div class="card-body">
+        <div class="mb-3">
+          <span class="datasource-pill {% if has_own_excel %}ds-own{% else %}ds-shared{% endif %}">
+            <i class="bi bi-{% if has_own_excel %}person-fill{% else %}people-fill{% endif %}"></i>
+            {{ data_source }}
+          </span>
+          {% if has_own_excel %}
+          <div class="small text-muted mt-1">
+            <i class="bi bi-check-circle text-success me-1"></i>
+            You are using your own personal dataset.
+          </div>
+          {% else %}
+          <div class="small text-muted mt-1">
+            <i class="bi bi-info-circle me-1"></i>
+            Using shared admin dataset. Upload your own below if enabled.
+          </div>
+          {% endif %}
+        </div>
+
+        {% if user_excel %}
+        <div class="small text-muted mb-3 p-2" style="background:var(--color-background-secondary);border-radius:8px">
+          <i class="bi bi-file-earmark-spreadsheet me-1"></i>
+          <strong>{{ user_excel.file_name }}</strong><br>
+          Uploaded: {{ user_excel.uploaded_at[:16] }} &bull; Sheet: {{ user_excel.sheet_name }}
+        </div>
+        {% endif %}
+
+        {% if perms.allow_excel_upload %}
+        <form method="POST" enctype="multipart/form-data"
+              action="{{ url_for('user_bp.upload_user_excel') }}">
+          <label class="form-label fw-semibold small">Upload Your Excel File</label>
+          <input type="file" name="user_excel" class="form-control form-control-sm mb-2"
+                 accept=".xlsx,.xls" required>
+          <div class="input-group input-group-sm mb-2">
+            <span class="input-group-text" style="font-size:.8rem">Sheet name</span>
+            <input type="text" name="sheet_name" class="form-control form-control-sm" value="Sheet1">
+          </div>
+          <button class="btn btn-primary btn-sm w-100">
+            <i class="bi bi-cloud-upload me-1"></i>Upload My Data
+          </button>
+          <div class="form-text mt-1 small">
+            Only <strong>you</strong> will see this data. Other users are completely unaffected.
+          </div>
+        </form>
+        {% else %}
+        <div class="alert alert-secondary py-2 small mb-0">
+          <i class="bi bi-lock me-1"></i>Excel upload is not enabled for your account.
+        </div>
+        {% endif %}
+      </div>
+    </div>
+
+    <!-- Default template -->
+    <div class="card">
+      <div class="card-header"><i class="bi bi-star-fill me-2 text-warning"></i>Default Template</div>
+      <div class="card-body">
+        {% if perms.allow_template_select %}
+        <p class="small text-muted mb-2">
+          Pre-selects a template on the Generate tab so you don't have to choose every time.
+        </p>
+        <form method="POST" action="{{ url_for('user_bp.set_default_template') }}">
+          <select name="template_id" class="form-select form-select-sm mb-2">
+            <option value="">— No default —</option>
+            {% for t in templates %}
+            <option value="{{ t.id }}"
+              {% if user_config.default_template_id == t.id %}selected{% endif %}>
+              {{ t.template_name }}
+            </option>
+            {% endfor %}
+          </select>
+          <button class="btn btn-primary btn-sm w-100">
+            <i class="bi bi-save me-1"></i>Save Default
+          </button>
+        </form>
+        {% else %}
+        <div class="alert alert-secondary py-2 small mb-0">
+          <i class="bi bi-lock me-1"></i>Template selection is not enabled.
+        </div>
+        {% endif %}
+      </div>
+    </div>
+
+  </div>
+
+  <!-- RIGHT: Templates + Mapping -->
+  <div class="col-lg-7">
+    <div class="card">
+      <div class="card-header d-flex justify-content-between align-items-center">
+        <span><i class="bi bi-layout-text-window-reverse me-2"></i>Assigned Templates</span>
+        <span class="badge bg-secondary">{{ tmpl_info|length }}</span>
+      </div>
+      <div class="card-body">
+
+        {% if not tmpl_info %}
+        <div class="text-center text-muted py-4 small">
+          <i class="bi bi-exclamation-circle d-block mb-2" style="font-size:2rem;opacity:.2"></i>
+          No templates assigned. Contact your administrator.
+        </div>
+        {% endif %}
+
+        {% for t in tmpl_info %}
+        <div class="tmpl-card {% if t.is_default %}is-default{% endif %}">
+
+          <!-- Template header -->
+          <div class="d-flex justify-content-between align-items-start mb-2">
+            <div>
+              <i class="bi bi-file-earmark-word-fill text-primary me-1"></i>
+              <strong>{{ t.name }}</strong>
+              <span class="default-badge">Default</span>
+              <span class="badge bg-secondary ms-1" style="font-size:10px">{{ t.file_type }}</span>
+              {% if t.user_map %}
+              <span class="badge ms-1" style="background:#e6f1fb;color:#185fa5;font-size:10px">Custom mapping</span>
+              {% endif %}
+            </div>
+            <span class="text-muted small">#{{ t.id }}</span>
+          </div>
+
+          <!-- Placeholders summary -->
+          {% if t.placeholders %}
+          <div class="small text-muted mb-2">
+            <strong>{{ t.placeholders|length }} field(s):</strong>
+            {% for ph in t.placeholders[:7] %}
+            <code class="me-1" style="font-size:.75rem;background:#f8f9fa;padding:1px 5px;border-radius:3px">{{ ph }}</code>
+            {% endfor %}
+            {% if t.placeholders|length > 7 %}
+            <span class="text-muted">+{{ t.placeholders|length - 7 }} more</span>
+            {% endif %}
+          </div>
+          {% endif %}
+
+          <!-- Field mapping section -->
+          {% if perms.allow_mapping_edit %}
+
+          <div class="d-flex gap-1 mb-1 flex-wrap">
+            <button class="btn btn-sm btn-outline-primary"
+                    style="font-size:11px;padding:2px 10px"
+                    type="button"
+                    data-bs-toggle="collapse"
+                    data-bs-target="#mapEditor{{ t.id }}">
+              <i class="bi bi-pencil me-1"></i>
+              {% if t.user_map %}Edit mapping{% else %}Customise mapping{% endif %}
+            </button>
+            {% if t.user_map %}
+            <form method="POST" action="{{ url_for('user_bp.reset_user_mapping') }}" class="d-inline">
+              <input type="hidden" name="template_id" value="{{ t.id }}">
+              <button class="btn btn-sm btn-outline-secondary"
+                      style="font-size:11px;padding:2px 10px"
+                      onclick="return confirm('Reset to admin default mapping?')">
+                <i class="bi bi-arrow-counterclockwise me-1"></i>Reset
+              </button>
+            </form>
+            {% endif %}
+          </div>
+
+          <div class="collapse" id="mapEditor{{ t.id }}">
+            <div style="background:var(--color-background-secondary);border-radius:8px;padding:12px;margin-top:6px">
+              {% if excel_cols %}
+              <form method="POST" action="{{ url_for('user_bp.save_user_mapping') }}">
+                <input type="hidden" name="template_id" value="{{ t.id }}">
+                <div class="small fw-semibold text-muted mb-2">
+                  Override placeholder → Excel column mapping:
+                </div>
+                {% for ph in t.placeholders %}
+                <div class="map-row">
+                  <span class="map-ph" title="{{ ph }}">&#123;&#123;{{ ph }}&#125;&#125;</span>
+                  <span class="text-muted text-center" style="font-size:11px">→</span>
+                  <select name="map_{{ ph }}" class="form-select form-select-sm" style="font-size:.8rem">
+                    <option value="">— admin default{% if t.global_map.get(ph) %} ({{ t.global_map.get(ph) }}){% endif %} —</option>
+                    {% for col in excel_cols %}
+                    <option value="{{ col }}"
+                      {% if t.effective.get(ph) == col and t.user_map.get(ph) == col %}selected{% endif %}>
+                      {{ col }}
+                    </option>
+                    {% endfor %}
+                  </select>
+                </div>
+                {% endfor %}
+                <button type="submit" class="btn btn-success btn-sm mt-2">
+                  <i class="bi bi-save me-1"></i>Save My Mapping
+                </button>
+              </form>
+              {% else %}
+              <div class="small text-warning">
+                <i class="bi bi-exclamation-triangle me-1"></i>
+                Upload your Excel data first to configure mapping.
+              </div>
+              {% endif %}
+            </div>
+          </div>
+
+          {% else %}
+          <!-- Read-only view of effective mapping -->
+          {% if t.effective %}
+          <div class="mt-1">
+            <span class="small text-muted">Active mapping: </span>
+            {% for ph, col in t.effective.items() %}
+            <span style="font-size:11px;background:var(--color-background-secondary);border:0.5px solid var(--color-border-tertiary);padding:2px 7px;border-radius:5px;display:inline-block;margin:1px">
+              <code style="font-size:.75rem">{{ ph }}</code>
+              <span class="text-muted">→</span>
+              <strong>{{ col }}</strong>
+            </span>
+            {% endfor %}
+          </div>
+          {% endif %}
+          {% endif %}
+
+        </div>
+        {% endfor %}
+
+      </div>
+    </div>
+
+    <!-- Recent outputs -->
+    <div class="card">
+      <div class="card-header d-flex align-items-center justify-content-between">
+        <span><i class="bi bi-clock-history me-2"></i>Your Recent Documents</span>
+        <a href="{{ url_for('user_bp.generate') }}" class="btn btn-sm btn-outline-success" style="font-size:11px;padding:2px 9px">
+          <i class="bi bi-plus me-1"></i>Generate New
+        </a>
+      </div>
+      {% set usr_outs = us_outputs if us_outputs is defined else [] %}
+      {% if usr_outs %}
+      <div class="card-body p-0">
+        <table class="table table-sm table-hover mb-0" style="font-size:.82rem">
+          <thead class="table-light">
+            <tr><th>File</th><th>Size</th><th>Date</th><th></th></tr>
+          </thead>
+          <tbody>
+            {% for f in usr_outs %}
+            <tr>
+              <td>
+                <i class="bi bi-file-earmark-{% if f.name.endswith('.pdf') %}pdf text-danger{% elif f.name.endswith('.zip') %}zip text-warning{% else %}word text-primary{% endif %} me-1" style="font-size:13px"></i>
+                {{ f.name[:42] }}{% if f.name|length>42 %}…{% endif %}
+              </td>
+              <td>{{ f.size_kb }} KB</td>
+              <td><small class="text-muted">{{ f.modified }}</small></td>
+              <td>
+                <a href="{{ url_for('user_bp.download', filename=f.name) }}"
+                   class="btn btn-sm btn-outline-primary" style="font-size:11px;padding:2px 8px">
+                  <i class="bi bi-download"></i>
+                </a>
+                {% if f.name.endswith('.pdf') %}
+                <a href="{{ url_for('user_bp.download', filename=f.name, inline=1) }}"
+                   target="_blank"
+                   class="btn btn-sm btn-outline-dark ms-1" style="font-size:11px;padding:2px 8px">
+                  <i class="bi bi-printer"></i>
+                </a>
+                {% endif %}
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% else %}
+      <div class="card-body text-center text-muted small py-3">
+        <i class="bi bi-file-earmark d-block mb-1" style="font-size:1.5rem;opacity:.3"></i>
+        No documents generated yet.
+      </div>
+      {% endif %}
+    </div>
+
+  </div>
+</div>
+{% endblock %}

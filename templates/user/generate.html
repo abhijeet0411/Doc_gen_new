@@ -1,0 +1,433 @@
+{% extends "base.html" %}
+{% block title %}Generate Documents{% endblock %}
+{% block page_title %}<i class="bi bi-file-earmark-plus-fill me-2"></i>Generate Documents{% endblock %}
+
+{% block extra_head %}
+<style>
+.step-badge{width:24px;height:24px;border-radius:50%;background:#3498db;color:#fff;font-size:.78rem;font-weight:700;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0}
+.section-title{font-weight:700;font-size:.9rem;color:#2c3e50;display:flex;align-items:center;gap:.5rem;margin-bottom:.65rem}
+#recordTable{max-height:300px;overflow-y:auto;border-radius:6px}
+#recordTable table{width:100%}
+#recordTable td,#recordTable th{padding:4px 7px;font-size:.8rem;white-space:nowrap}
+tr.sel-row{background:#e6f1fb !important}
+tr.sel-row td{color:#185fa5}
+.preview-img{width:100%;border-radius:6px;border:1px solid var(--bs-border-color);margin-bottom:.4rem}
+.quota-bar{height:6px;border-radius:3px;background:#e9ecef;overflow:hidden}
+.quota-fill{height:100%;border-radius:3px;transition:width .3s}
+</style>
+{% endblock %}
+
+{% block content %}
+{% if not access.allowed %}
+<div class="alert alert-danger">
+  <i class="bi bi-slash-circle me-2"></i><strong>{{ access.reason }}</strong>
+  <a href="{{ url_for('user_bp.dashboard') }}" class="btn btn-sm btn-outline-danger ms-3">Back</a>
+</div>
+{% elif not templates %}
+<div class="alert alert-warning"><i class="bi bi-exclamation-triangle me-2"></i>No templates assigned. Contact your admin.</div>
+{% elif not data_ready %}
+<div class="alert alert-warning"><i class="bi bi-exclamation-triangle me-2"></i>No Excel data loaded. Contact your admin.</div>
+{% else %}
+
+<!-- Quota bar -->
+<div class="d-flex align-items-center gap-3 mb-3 p-2 bg-white rounded border" style="font-size:.82rem">
+  <i class="bi bi-speedometer2 text-primary"></i>
+  <div class="flex-grow-1">
+    <div class="d-flex justify-content-between mb-1">
+      <span class="text-muted">Document quota</span>
+      <strong id="quotaText">{{ access.remaining }} remaining</strong>
+    </div>
+    <div class="quota-bar">
+      <div class="quota-fill" id="quotaFill" style="width:100%;background:{% if access.remaining > 20 %}#27ae60{% elif access.remaining > 5 %}#e67e22{% else %}#e74c3c{% endif %}"></div>
+    </div>
+  </div>
+</div>
+
+<div class="row g-3">
+  <!-- LEFT panel -->
+  <div class="col-lg-5">
+
+    <!-- Step 1: Template -->
+    <div class="card">
+      <div class="card-body py-2">
+        <div class="section-title"><span class="step-badge">1</span>Select Template</div>
+        <select id="templateSelect" class="form-select form-select-sm">
+          <option value="">— Choose a template —</option>
+          {% for t in templates %}
+          <option value="{{ t.id }}" {% if request.args.get('template_id')|int == t.id %}selected{% endif %}>{{ t.template_name }}</option>
+          {% endfor %}
+        </select>
+      </div>
+    </div>
+
+    <!-- Step 2: Search & Select -->
+    <div class="card">
+      <div class="card-body py-2">
+        <div class="section-title"><span class="step-badge">2</span>Search & Select Records</div>
+
+        <div class="input-group input-group-sm mb-2">
+          <span class="input-group-text"><i class="bi bi-search"></i></span>
+          <input type="text" id="searchInput" class="form-control" placeholder="Name or roll no…" autocomplete="off">
+          <button class="btn btn-outline-secondary" onclick="clearSearch()"><i class="bi bi-x"></i></button>
+        </div>
+
+        <div class="d-flex gap-1 mb-2">
+          <button class="btn btn-sm btn-outline-primary flex-grow-1" onclick="loadAll()">
+            <i class="bi bi-list-ul me-1"></i>Load All
+          </button>
+          <button class="btn btn-sm btn-outline-success" onclick="selectAllRows()" title="Select all visible">
+            <i class="bi bi-check-all me-1"></i>All
+          </button>
+          <button class="btn btn-sm btn-outline-secondary" onclick="clearSelection()" title="Clear selection">
+            <i class="bi bi-x-square me-1"></i>Clear
+          </button>
+        </div>
+
+        <small class="text-muted" id="searchStatus"></small>
+
+        <div id="recordTable" class="border mt-1">
+          <div class="text-center text-muted py-3 small" id="tableEmpty">
+            <i class="bi bi-search d-block mb-1"></i>Search or Load All
+          </div>
+          <div id="tableWrap" style="display:none">
+            <table class="table table-hover table-sm mb-0">
+              <thead class="table-dark sticky-top" id="tableHead"></thead>
+              <tbody id="tableBody"></tbody>
+            </table>
+          </div>
+        </div>
+        <div class="d-flex justify-content-between mt-1">
+          <small class="text-muted" id="selCount">0 selected</small>
+          <small class="text-muted" id="totalCount"></small>
+        </div>
+      </div>
+    </div>
+
+    <!-- Step 3: Actions -->
+    <div class="card" id="actionCard" style="display:none">
+      <div class="card-body py-2">
+        <div class="section-title"><span class="step-badge">3</span>Actions</div>
+        <div class="d-flex gap-2 flex-wrap">
+          <button class="btn btn-outline-info btn-sm" onclick="doPreview()"><i class="bi bi-eye-fill me-1"></i>Preview</button>
+          <button class="btn btn-success btn-sm" onclick="doGenerate()"><i class="bi bi-file-earmark-check me-1"></i>Generate</button>
+        </div>
+        <div id="bulkProgress" class="mt-2" style="display:none">
+          <div class="d-flex align-items-center gap-2 small text-muted mb-1">
+            <div class="spinner-border spinner-border-sm text-success"></div>
+            <span id="progressText">Generating…</span>
+          </div>
+          <div class="progress" style="height:5px">
+            <div class="progress-bar progress-bar-striped progress-bar-animated bg-success" id="progressBar" style="width:0%"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- RIGHT panel: Preview + Results -->
+  <div class="col-lg-7">
+    <div class="card" style="min-height:460px">
+      <div class="card-header d-flex justify-content-between align-items-center py-2">
+        <span style="font-size:.88rem"><i class="bi bi-eye-fill me-1"></i>Preview & Results</span>
+        <div id="resultActions" style="display:none" class="d-flex gap-1 flex-wrap">
+          <!-- Bulk buttons -->
+          <button id="btnPrintAll" class="btn btn-sm btn-danger" onclick="printAll()" style="display:none" title="Merge all PDFs → one print dialog">
+            <i class="bi bi-printer-fill me-1"></i>Print All
+          </button>
+          <button id="btnDlAll" class="btn btn-sm btn-primary" onclick="downloadAll()" style="display:none" title="Download ZIP of all PDFs">
+            <i class="bi bi-file-zip-fill me-1"></i>Download All
+          </button>
+          <!-- Single buttons -->
+          <button id="btnDocx" class="btn btn-sm btn-outline-primary" onclick="downloadDocx()" style="display:none"><i class="bi bi-file-earmark-word me-1"></i>DOCX</button>
+          <button id="btnPdf" class="btn btn-sm btn-outline-danger" onclick="downloadPdf()" style="display:none"><i class="bi bi-file-earmark-pdf me-1"></i>PDF</button>
+          <button id="btnPrint" class="btn btn-sm btn-dark" onclick="printSingle()" style="display:none"><i class="bi bi-printer me-1"></i>Print</button>
+        </div>
+      </div>
+      <div class="card-body" id="previewArea">
+        <div class="text-center text-muted py-5" id="previewPlaceholder">
+          <i class="bi bi-file-earmark-text display-3 opacity-25 d-block mb-2"></i>
+          <p class="small">Select records then click <strong>Preview</strong> or <strong>Generate</strong></p>
+        </div>
+        <div id="previewSpinner" style="display:none" class="text-center py-5">
+          <div class="spinner-border text-primary"></div>
+          <p class="mt-2 text-muted small" id="spinnerMsg">Processing…</p>
+        </div>
+        <div id="previewImages" style="display:none"></div>
+        <div id="bulkResult" style="display:none" class="p-3 bg-light rounded"></div>
+        <div id="previewError" class="alert alert-danger" style="display:none"></div>
+      </div>
+    </div>
+  </div>
+</div>
+{% endif %}
+
+<input type="hidden" id="stDocx"   value="">
+<input type="hidden" id="stPdf"    value="">
+<input type="hidden" id="stMerged" value="">
+<input type="hidden" id="stZip"    value="">
+{% endblock %}
+
+{% block scripts %}
+<script>
+const SEARCH_URL   = "{{ url_for('user_bp.api_search') }}";
+const PREVIEW_URL  = "{{ url_for('user_bp.api_preview') }}";
+const GENERATE_URL = "{{ url_for('user_bp.api_generate') }}";
+const DOWNLOAD_URL = "{{ url_for('user_bp.download') }}";
+
+let allRows = [], selectedIdx = new Set(), visibleIdx = [], dispCols = [];
+let searchTimer = null;
+
+// ── Search ────────────────────────────────────────────────────────────────────
+document.getElementById('searchInput')?.addEventListener('input', function() {
+  clearTimeout(searchTimer);
+  const q = this.value.trim();
+  if (!q) return;
+  searchTimer = setTimeout(() => fetch(`${SEARCH_URL}?q=${encodeURIComponent(q)}`)
+    .then(r=>r.json()).then(d=>renderTable(d.results, `${d.total} found for "${q}"`)), 250);
+});
+
+async function loadAll() {
+  document.getElementById('searchStatus').textContent = 'Loading…';
+  const d = await fetch(`${SEARCH_URL}?all=1`).then(r=>r.json());
+  renderTable(d.results, `All ${d.total} records`);
+}
+
+function renderTable(rows, status) {
+  allRows = rows; visibleIdx = rows.map((_,i)=>i);
+  document.getElementById('searchStatus').textContent = status;
+  document.getElementById('tableEmpty').style.display = 'none';
+  if (!rows.length) {
+    document.getElementById('tableWrap').style.display = 'none';
+    document.getElementById('tableEmpty').style.display = 'block';
+    document.getElementById('tableEmpty').innerHTML = '<i class="bi bi-search d-block mb-1"></i>No records found';
+    updateCounts(); return;
+  }
+  dispCols = Object.keys(rows[0]).slice(0, 5);
+  document.getElementById('tableHead').innerHTML =
+    '<tr><th><input type="checkbox" id="chkAll" onchange="toggleAll(this.checked)"></th>' +
+    dispCols.map(c=>`<th>${c}</th>`).join('') + '</tr>';
+  renderRows();
+  document.getElementById('tableWrap').style.display = 'block';
+  document.getElementById('totalCount').textContent = `${rows.length} total`;
+  updateCounts();
+}
+
+function renderRows() {
+  document.getElementById('tableBody').innerHTML = visibleIdx.map(i => {
+    const row = allRows[i], sel = selectedIdx.has(i);
+    return `<tr data-idx="${i}" class="${sel?'sel-row':''}" onclick="toggleRow(${i})" style="cursor:pointer">
+      <td><input type="checkbox" ${sel?'checked':''} onclick="event.stopPropagation();toggleRow(${i})"></td>
+      ${dispCols.map(c=>`<td>${row[c]||''}</td>`).join('')}
+    </tr>`;
+  }).join('');
+}
+
+function toggleRow(i) {
+  selectedIdx.has(i) ? selectedIdx.delete(i) : selectedIdx.add(i);
+  renderRows(); updateCounts(); showActionCard();
+}
+function toggleAll(checked) {
+  visibleIdx.forEach(i => checked ? selectedIdx.add(i) : selectedIdx.delete(i));
+  renderRows(); updateCounts(); showActionCard();
+}
+function selectAllRows() {
+  visibleIdx.forEach(i => selectedIdx.add(i));
+  renderRows(); updateCounts(); showActionCard();
+  const ca = document.getElementById('chkAll'); if (ca) ca.checked = true;
+}
+function clearSelection() {
+  selectedIdx.clear(); renderRows(); updateCounts();
+  document.getElementById('actionCard').style.display = 'none';
+  const ca = document.getElementById('chkAll'); if (ca) ca.checked = false;
+}
+function clearSearch() {
+  document.getElementById('searchInput').value = '';
+  allRows = []; visibleIdx = []; selectedIdx.clear();
+  document.getElementById('tableWrap').style.display = 'none';
+  document.getElementById('tableEmpty').style.display = 'block';
+  document.getElementById('tableEmpty').innerHTML = '<i class="bi bi-search d-block mb-1"></i>Search or Load All';
+  document.getElementById('searchStatus').textContent = '';
+  updateCounts();
+}
+function updateCounts() {
+  document.getElementById('selCount').textContent = `${selectedIdx.size} selected`;
+}
+function showActionCard() {
+  document.getElementById('actionCard').style.display = selectedIdx.size > 0 ? 'block' : 'none';
+}
+function getTid() { return parseInt(document.getElementById('templateSelect').value)||0; }
+function getSelRows() { return [...selectedIdx].map(i=>allRows[i]); }
+
+// ── UI helpers ────────────────────────────────────────────────────────────────
+function spin(msg='Processing…') {
+  ['previewPlaceholder','previewImages','bulkResult','previewError'].forEach(id=>
+    document.getElementById(id).style.display='none');
+  document.getElementById('previewSpinner').style.display='block';
+  document.getElementById('spinnerMsg').textContent = msg;
+}
+function stopSpin() { document.getElementById('previewSpinner').style.display='none'; }
+function showErr(msg) {
+  stopSpin();
+  document.getElementById('previewError').style.display='block';
+  document.getElementById('previewError').innerHTML = `<i class="bi bi-x-circle me-2"></i>${msg}`;
+}
+function resetPreview() {
+  document.getElementById('previewPlaceholder').style.display='block';
+  ['previewSpinner','previewImages','bulkResult','previewError','resultActions'].forEach(id=>{
+    const el = document.getElementById(id); if (el) el.style.display='none';
+  });
+  ['btnDocx','btnPdf','btnPrint','btnPrintAll','btnDlAll'].forEach(id=>{
+    const el = document.getElementById(id); if (el) el.style.display='none';
+  });
+  document.getElementById('stDocx').value=document.getElementById('stPdf').value='';
+  document.getElementById('stMerged').value=document.getElementById('stZip').value='';
+}
+
+// ── Preview ───────────────────────────────────────────────────────────────────
+async function doPreview() {
+  const tid = getTid(); if (!tid) return alert('Select a template.');
+  const rows = getSelRows(); if (!rows.length) return alert('Select at least one record.');
+  spin('Generating preview…');
+  try {
+    const d = await fetch(PREVIEW_URL, {method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({template_id:tid, row_data:rows[0]})
+    }).then(r=>r.json());
+    if (d.error) throw new Error(d.error);
+    const div = document.getElementById('previewImages');
+    div.innerHTML = d.images.map(s=>`<img src="${s}" class="preview-img">`).join('');
+    div.style.display = 'block';
+    stopSpin();
+    if (rows.length > 1) {
+      const note = document.createElement('p');
+      note.className = 'small text-muted mt-1';
+      note.textContent = `Preview shows record 1 of ${rows.length}. Click Generate to process all.`;
+      div.appendChild(note);
+    }
+  } catch(e) { showErr(e.message); }
+}
+
+// ── Generate ──────────────────────────────────────────────────────────────────
+async function doGenerate() {
+  const tid = getTid(); if (!tid) return alert('Select a template.');
+  const rows = getSelRows(); if (!rows.length) return alert('Select at least one record.');
+  const isBulk = rows.length > 1;
+
+  spin(isBulk ? `Generating ${rows.length} documents…` : 'Generating document…');
+  if (isBulk) {
+    document.getElementById('bulkProgress').style.display = 'block';
+    let pct = 10;
+    const iv = setInterval(()=>{
+      pct = Math.min(pct+4, 88);
+      document.getElementById('progressBar').style.width = pct+'%';
+    }, 500);
+    try {
+      const d = await fetch(GENERATE_URL, {method:'POST',
+        headers:{'Content-Type':'application/json'},
+        body: JSON.stringify({template_id:tid, rows})
+      }).then(r=>r.json());
+      clearInterval(iv);
+      document.getElementById('progressBar').style.width = '100%';
+      document.getElementById('bulkProgress').style.display = 'none';
+      if (d.error) throw new Error(d.error);
+      showBulkResult(d);
+    } catch(e) {
+      clearInterval(iv);
+      document.getElementById('bulkProgress').style.display = 'none';
+      showErr(e.message);
+    }
+  } else {
+    try {
+      const d = await fetch(GENERATE_URL, {method:'POST',
+        headers:{'Content-Type':'application/json'},
+        body: JSON.stringify({template_id:tid, rows})
+      }).then(r=>r.json());
+      if (d.error) throw new Error(d.error);
+      document.getElementById('stDocx').value = d.docx_filename||'';
+      document.getElementById('stPdf').value  = d.pdf_filename||'';
+      if (d.images?.length) {
+        const div = document.getElementById('previewImages');
+        div.innerHTML = d.images.map(s=>`<img src="${s}" class="preview-img">`).join('');
+        div.style.display = 'block';
+      }
+      stopSpin();
+      const ra = document.getElementById('resultActions');
+      ra.style.display = 'flex';
+      ['btnDocx','btnPdf','btnPrint'].forEach(id=>document.getElementById(id).style.display='inline-flex');
+      toast(`✓ Document generated!`, 'success');
+    } catch(e) { showErr(e.message); }
+  }
+}
+
+function showBulkResult(d) {
+  document.getElementById('stMerged').value = d.merged_pdf||'';
+  document.getElementById('stZip').value    = d.zip_filename||'';
+  let html = `<div class="fw-bold text-success mb-2"><i class="bi bi-check-circle-fill me-2"></i>${d.count} document(s) generated!</div>`;
+  if (d.errors?.length) {
+    html += `<div class="alert alert-warning py-1 small mb-2"><strong>${d.errors.length} error(s):</strong> ${d.errors.slice(0,3).join('; ')}</div>`;
+  }
+  if (d.merged_pdf) {
+    html += `<div class="alert alert-info py-1 small mb-1">
+      <i class="bi bi-file-earmark-pdf me-1"></i><strong>Print All:</strong>
+      All ${d.count} PDFs merged into one file — click <strong>Print All</strong> to open &amp; print.
+    </div>`;
+  }
+  if (d.zip_filename) {
+    html += `<div class="alert alert-success py-1 small">
+      <i class="bi bi-file-zip me-1"></i><strong>Download All:</strong>
+      ${d.count} PDFs packaged as ZIP — click <strong>Download All</strong>.
+    </div>`;
+  }
+  const div = document.getElementById('bulkResult');
+  div.innerHTML = html; div.style.display = 'block';
+  stopSpin();
+  const ra = document.getElementById('resultActions'); ra.style.display = 'flex';
+  document.getElementById('btnPrintAll').style.display = d.merged_pdf ? 'inline-flex' : 'none';
+  document.getElementById('btnDlAll').style.display    = d.zip_filename ? 'inline-flex' : 'none';
+  toast(`✓ ${d.count} documents generated!`, 'success');
+}
+
+// ── File actions ──────────────────────────────────────────────────────────────
+function downloadDocx() {
+  const fn = document.getElementById('stDocx').value;
+  if (fn) window.location.href = `${DOWNLOAD_URL}?filename=${encodeURIComponent(fn)}`;
+}
+function downloadPdf() {
+  const fn = document.getElementById('stPdf').value;
+  if (fn) window.location.href = `${DOWNLOAD_URL}?filename=${encodeURIComponent(fn)}`;
+}
+function printSingle() {
+  const fn = document.getElementById('stPdf').value;
+  if (!fn) return alert('Generate a document first.');
+  const w = window.open(`${DOWNLOAD_URL}?filename=${encodeURIComponent(fn)}&inline=1`,'_blank');
+  if (w) w.onload = ()=>{ w.focus(); w.print(); };
+}
+function printAll() {
+  const fn = document.getElementById('stMerged').value;
+  if (!fn) return alert('Generate documents first.');
+  const w = window.open(`${DOWNLOAD_URL}?filename=${encodeURIComponent(fn)}&inline=1`,'_blank');
+  if (w) w.onload = ()=>{ w.focus(); setTimeout(()=>w.print(), 500); };
+}
+function downloadAll() {
+  const fn = document.getElementById('stZip').value;
+  if (!fn) return alert('Generate documents first.');
+  window.location.href = `${DOWNLOAD_URL}?filename=${encodeURIComponent(fn)}`;
+}
+
+function toast(msg, type='success') {
+  const el = document.createElement('div');
+  el.className = `alert alert-${type} alert-dismissible fade show`;
+  el.style.cssText = 'position:fixed;top:16px;right:16px;z-index:9999;min-width:260px;font-size:.88rem';
+  el.innerHTML = msg + '<button type="button" class="btn-close" data-bs-dismiss="alert"></button>';
+  document.body.appendChild(el);
+  setTimeout(()=>el.remove(), 4000);
+}
+
+(function(){
+  const p = new URLSearchParams(window.location.search);
+  const tid = p.get('template_id');
+  if (tid) document.getElementById('templateSelect').value = tid;
+})();
+</script>
+{% endblock %}

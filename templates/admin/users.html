@@ -1,0 +1,117 @@
+{% extends "base.html" %}
+{% block title %}Manage Users{% endblock %}
+{% block page_title %}<i class="bi bi-people-fill me-2"></i>Manage Users{% endblock %}
+
+{% block content %}
+<div class="row g-3">
+  <div class="col-lg-4">
+    <div class="card">
+      <div class="card-header" style="background:#27ae60"><i class="bi bi-person-plus-fill me-2"></i>Create New User</div>
+      <div class="card-body">
+        <form method="POST" action="{{ url_for('admin_bp.create_user') }}">
+          <div class="mb-3">
+            <label class="form-label fw-semibold small">Username</label>
+            <input type="text" name="username" class="form-control form-control-sm" required placeholder="e.g. john_doe">
+          </div>
+          <div class="mb-3">
+            <label class="form-label fw-semibold small">Password</label>
+            <input type="password" name="password" class="form-control form-control-sm" required minlength="6" placeholder="Min 6 characters">
+          </div>
+          <div class="mb-3">
+            <label class="form-label fw-semibold small">Role</label>
+            <select name="role" class="form-select form-select-sm">
+              <option value="user">User</option>
+              <option value="admin">Admin</option>
+            </select>
+          </div>
+          <button class="btn btn-success btn-sm w-100"><i class="bi bi-person-plus me-1"></i>Create User</button>
+        </form>
+      </div>
+    </div>
+    <div class="card mt-3">
+      <div class="card-header"><i class="bi bi-cloud-check me-2"></i>Google Sheet Columns</div>
+      <div class="card-body small text-muted">
+        <table class="table table-sm table-bordered small mb-0">
+          <tr><td><code>username</code></td><td>Login name</td></tr>
+          <tr><td><code>is_active</code></td><td>TRUE / FALSE</td></tr>
+          <tr><td><code>expiry_date</code></td><td>YYYY-MM-DD</td></tr>
+          <tr><td><code>max_documents</code></td><td>Quota limit</td></tr>
+          <tr><td><code>documents_generated</code></td><td>Auto-updated</td></tr>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-lg-8">
+    <div class="card">
+      <div class="card-header">All Users ({{ users|length }})</div>
+      <div class="card-body p-0">
+        <div class="table-responsive">
+          <table class="table table-hover mb-0" style="font-size:.88rem">
+            <thead class="table-light">
+              <tr><th>#</th><th>Username</th><th>Role</th><th>Templates</th><th>Sheet</th><th>Actions</th></tr>
+            </thead>
+            <tbody>
+              {% for u in users %}
+              <tr>
+                <td>{{ u.id }}</td>
+                <td><i class="bi bi-person-circle me-1 text-muted"></i>{{ u.username }}</td>
+                <td><span class="badge {% if u.role=='admin' %}bg-danger{% else %}bg-primary{% endif %}">{{ u.role }}</span></td>
+                <td>{% for t in tmpl_map.get(u.id, []) %}<span class="badge bg-secondary me-1">{{ t }}</span>{% else %}<span class="text-muted small">—</span>{% endfor %}</td>
+                <td>
+                  {% set gs = gsheet_rows.get(u.username) %}
+                  {% if gs %}{% if gs.is_active %}<span class="badge bg-success">Active</span> <small class="text-muted">{{ gs.documents_generated }}/{{ gs.max_documents }}</small>{% else %}<span class="badge bg-danger">Revoked</span>{% endif %}{% else %}<span class="text-muted small">Not in Sheet</span>{% endif %}
+                </td>
+                <td>
+                  <div class="d-flex gap-1">
+                    <button class="btn btn-outline-secondary" style="font-size:11px;padding:2px 7px" onclick="showReset({{ u.id }},'{{ u.username }}')" title="Reset password"><i class="bi bi-key-fill"></i></button>
+                    {% if u.role != 'admin' %}
+                    <form method="POST" action="{{ url_for('admin_bp.revoke_user', uid=u.id) }}" class="d-inline">
+                      <button type="submit" class="btn btn-outline-warning" style="font-size:11px;padding:2px 7px" title="Revoke now" onclick="return confirm('Revoke {{ u.username }} now?')"><i class="bi bi-slash-circle"></i></button>
+                    </form>
+                    <form method="POST" action="{{ url_for('admin_bp.delete_user', uid=u.id) }}" class="d-inline">
+                      <button type="submit" class="btn btn-outline-danger" style="font-size:11px;padding:2px 7px" onclick="return confirm('Delete {{ u.username }}?')"><i class="bi bi-trash3"></i></button>
+                    </form>
+                    {% endif %}
+                  </div>
+                </td>
+              </tr>
+              {% else %}
+              <tr><td colspan="6" class="text-center text-muted py-3">No users yet.</td></tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="modal fade" id="resetModal" tabindex="-1">
+  <div class="modal-dialog modal-sm">
+    <div class="modal-content">
+      <div class="modal-header"><h6 class="modal-title">Reset Password</h6><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+      <form method="POST" action="{{ url_for('admin_bp.reset_password') }}">
+        <div class="modal-body">
+          <input type="hidden" name="user_id" id="resetUserId">
+          <p class="small text-muted mb-2">User: <strong id="resetUsername"></strong></p>
+          <input type="password" name="new_password" class="form-control form-control-sm" minlength="6" required placeholder="New password (min 6 chars)">
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Cancel</button>
+          <button type="submit" class="btn btn-primary btn-sm">Save</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+function showReset(uid, uname) {
+  document.getElementById('resetUserId').value = uid;
+  document.getElementById('resetUsername').textContent = uname;
+  new bootstrap.Modal(document.getElementById('resetModal')).show();
+}
+</script>
+{% endblock %}
